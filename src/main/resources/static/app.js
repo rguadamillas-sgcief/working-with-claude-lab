@@ -14,6 +14,11 @@
   var LATE_LIMIT = 20;
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
+  // Theme (TODO-231). Colours live only in style.css; this only sets data-theme on <html>.
+  var THEME_KEY = 'ops-theme';
+  var THEMES = ['light', 'dark'];
+  var DEFAULT_THEME = 'dark'; // AC-4: dark when nothing valid is stored; the OS setting is ignored.
+
   // ---------- API client ----------
 
   function createApi(fetchImpl) {
@@ -108,6 +113,7 @@
     var api = createApi(fetchImpl);
 
     var els = {
+      themeToggle: document.getElementById('theme-toggle'),
       status: document.getElementById('status-line'),
       form: document.getElementById('range-form'),
       from: document.getElementById('range-from'),
@@ -126,6 +132,7 @@
     };
 
     var state = {
+      theme: DEFAULT_THEME,
       today: null,
       from: null,
       to: null,
@@ -169,6 +176,55 @@
 
     function setKpi(el, value) {
       el.querySelector('.kpi-value').textContent = value;
+    }
+
+    // ---------- Theme ----------
+
+    function storage() {
+      try {
+        return document.defaultView ? document.defaultView.localStorage : null;
+      } catch (e) {
+        return null; // storage can be blocked (private mode, sandboxed frames)
+      }
+    }
+
+    function readStoredTheme() {
+      var store = storage();
+      var stored = null;
+      try {
+        stored = store ? store.getItem(THEME_KEY) : null;
+      } catch (e) {
+        stored = null;
+      }
+      return THEMES.indexOf(stored) === -1 ? DEFAULT_THEME : stored;
+    }
+
+    function storeTheme(theme) {
+      var store = storage();
+      try {
+        if (store) {
+          store.setItem(THEME_KEY, theme);
+        }
+      } catch (e) {
+        // Not persisted; the theme still applies for this page.
+      }
+    }
+
+    function applyTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      if (els.themeToggle) {
+        // The label names the theme you get by clicking.
+        var label = theme === 'dark' ? 'Light theme' : 'Dark theme';
+        els.themeToggle.textContent = label;
+        els.themeToggle.setAttribute('aria-label', 'Switch to ' + label.toLowerCase());
+      }
+    }
+
+    function toggleTheme() {
+      var next = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      storeTheme(next);
     }
 
     // ---------- Rendering ----------
@@ -333,6 +389,11 @@
       return load(range.from, range.to);
     }
 
+    applyTheme(readStoredTheme());
+    if (els.themeToggle) {
+      els.themeToggle.addEventListener('click', toggleTheme);
+    }
+
     els.form.addEventListener('submit', function (event) {
       event.preventDefault();
       state.preset = null;
@@ -359,6 +420,7 @@
       state: state,
       load: load,
       selectPreset: selectPreset,
+      toggleTheme: toggleTheme,
       api: api
     };
   }
